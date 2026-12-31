@@ -40,7 +40,7 @@
   if(!state) state=D.seeded();
   D.ensurePlans(state);
   let route=routes[location.hash.slice(1)]?location.hash.slice(1):'overview';
-  let cycle=0, chartMode='week', orderFilter='all', query='', forecastId=state.items[0].id;
+  let cycle=0, chartMode='week', orderFilter='all', supplierFilter='all', query='', forecastId=state.items[0].id;
   let tour=-1, modalKind='', pendingImport=null, editingId=null, lastFocus=null;
   const main=$('#main'), backdrop=$('#modalBackdrop'), modalContent=$('#modalContent');
   const dates=()=>[state.start,D.add(state.start,3)];
@@ -71,7 +71,7 @@
     if(location.hash.slice(1)!==to) location.hash=to;
     render(); window.scrollTo({top:0,behavior:'auto'});
   }
-  function selectCycle(i) { cycle=Number(i)===1?1:0; query=''; orderFilter='all'; render(); }
+  function selectCycle(i) { cycle=Number(i)===1?1:0; query=''; orderFilter='all'; supplierFilter='all'; render(); }
   function summary() {
     const list=rows(); return {list,units:list.reduce((s,r)=>s+(r.qty??0),0),issues:list.filter(r=>r.status!=='ready').length};
   }
@@ -124,41 +124,47 @@
   }
   function tableHtml(list,preview=false) {
     if(!list.length) return '<div class="empty">Keine passenden Artikel gefunden.</div>';
-    return `<div class="table-wrap"><table><thead><tr><th>Artikel</th><th>Bedarf</th><th>Bestand</th><th>Vorschlag</th><th>Status</th><th><span class="sr-only">Aktion</span></th></tr></thead>
-      <tbody>${list.map(r=>`<tr><td>${productCell(r.p)}</td><td class="num">${n(r.demand)}</td>
+    return `<div class="table-wrap"><table><thead><tr><th>Artikel</th><th>Lieferant</th><th>Bedarf</th><th>Bestand</th><th>Vorschlag</th><th>Status</th><th><span class="sr-only">Aktion</span></th></tr></thead>
+      <tbody>${list.map(r=>`<tr><td>${productCell(r.p)}</td><td class="supplier-cell">${esc(r.r.supplier||'Offen')}</td><td class="num">${n(r.demand)}</td>
         <td class="num ${r.r.stock===null?'muted':''}">${r.r.stock===null?'Offen':n(r.r.stock)}</td>
         <td class="num strong">${r.qty===null?'–':n(r.qty)}${r.qty===null?'':' <small>Stk.</small>'}</td>
         <td>${statusBadge(r)}</td><td><button class="icon-button" data-action="edit" data-id="${esc(r.p.id)}" aria-label="${esc(r.p.name)} ansehen">${icon(plan().approved?'right':'edit','sm')}</button></td></tr>`).join('')}</tbody></table></div>`;
   }
   function overview() {
     const s=summary();
-    return heading('Bestellübersicht','Einkaufsplanung für den pick up MINIMARKET',`<span class="badge">${icon('calendar','sm')} ${state.mode==='demo'?'Demo-Woche':'Importierte Daten'}</span>`)+hero()+
+    return heading('Bestellübersicht','Einkaufsplanung für den pick up MINIMARKET · Kantonsspital St.Gallen',`<span class="badge">${icon('calendar','sm')} ${state.mode==='demo'?'Demo-Woche':'Importierte Daten'}</span>`)+hero()+
       `<div class="metrics">${metric('Artikel im Plan',n(s.list.length),'Artikel','Für diese Lieferung','box')}
       ${metric('Bestellvorschlag',n(s.units),'Stück','Summe bekannter Mengen','list')}
       ${metric('Offene Prüfungen',n(s.issues),'Artikel',s.issues?'Vor Freigabe prüfen':'Alle Angaben geprüft','alert',s.issues>0)}</div>
       <div class="dashboard-grid"><section class="card"><div class="card-head"><div><h2>Bedarfsverlauf</h2><p class="section-sub">Prognostizierte Stückzahl pro Tag</p></div>
         <div class="segmented"><button data-action="chart-mode" data-mode="window" class="${chartMode==='window'?'active':''}">Fenster</button><button data-action="chart-mode" data-mode="week" class="${chartMode==='week'?'active':''}">7 Tage</button></div></div>${chart()}</section>
       <section class="card"><div class="card-head"><div><h2>Lieferplan</h2><p class="section-sub">Lieferung auswählen</p></div>${icon('calendar')}</div>${deliveryOptions()}</section></div>
+      <section class="card spaced"><div class="section-head"><div><h2>Lieferanten</h2><p class="section-sub">Artikel im ausgewählten Bestelllauf${state.mode==='demo'?' · Zuordnung beispielhaft':''}</p></div></div>
+      <div class="supplier-chips">${[...new Set(s.list.map(r=>r.r.supplier||''))].sort((a,b)=>a.localeCompare(b,'de')).map(v=>
+        `<button class="supplier-chip" data-action="supplier-orders" data-supplier="${esc(v)}"><strong>${esc(v||'Ohne Lieferant')}</strong><span>${s.list.filter(r=>(r.r.supplier||'')===v).length} Artikel</span>${icon('right','sm')}</button>`).join('')}</div></section>
       <section class="card table-card"><div class="section-head"><div><h2>Bestellvorschau</h2><p class="section-sub">Ausgewählte Artikel · ${D.dayName(activeDate())}</p></div>
         ${routeButton('Alle Artikel','orders','arrow')}</div>${tableHtml(s.list.slice(0,5),true)}
         <div class="table-footer"><span>5 von ${n(s.list.length)} Artikeln</span><span>Prognose in Stück</span></div></section>`;
   }
   function orders() {
     const s=summary();
-    return heading('Bestelllisten','Vorschläge prüfen, anpassen und für migrolino exportieren.',
-      button(plan().approved?'CSV exportieren':'Entwurf exportieren','export','download','button-ghost'))+
+    return heading('Bestelllisten','Vorschläge prüfen, nach Lieferant filtern und als CSV exportieren.',
+      `<div class="export-actions">${button(plan().approved?'CSV exportieren':'Entwurf exportieren','export','download','button-ghost')}
+      ${supplierFilter!=='all'&&supplierFilter?button('Lieferant exportieren','export-supplier','download','button-ghost'):''}</div>`)+
       `<div class="toolbar"><div class="segmented">${dates().map((d,i)=>`<button class="${cycle===i?'active':''}" data-action="cycle" data-cycle="${i}">${D.dayName(d)} · ${D.shortDate(d)}</button>`).join('')}</div>
        ${plan().approved?button('Bearbeitung öffnen','reopen','edit','button-ghost'):button('Liste freigeben','approve','check','button-primary')}</div>
       <div class="notice ${s.issues&&!plan().approved?'warn':''}">${icon(plan().approved?'check':s.issues?'alert':'check')}
       <div><strong>${plan().approved?'Liste freigegeben':s.issues?n(s.issues)+' Artikel benötigen eine Prüfung':'Liste ist bereit zur Freigabe'}</strong>
-      <p>${plan().approved?'Die freigegebene Liste kann als CSV exportiert werden. Es wurde nichts an migrolino gesendet.':s.issues?'Bestände und Haltbarkeit prüfen. Fehlende Angaben lassen sich beim Artikel ergänzen.':'Alle erforderlichen Angaben sind vorhanden. Die Liste kann jetzt lokal freigegeben werden.'}</p></div></div>
+      <p>${plan().approved?'Die freigegebene Liste kann als CSV exportiert werden. Es wurde nichts an einen Lieferanten gesendet.':s.issues?'Lieferanten, Bestände und Haltbarkeit prüfen. Fehlende Angaben lassen sich beim Artikel ergänzen.':'Alle erforderlichen Angaben sind vorhanden. Die Liste kann jetzt lokal freigegeben werden.'}</p></div></div>
       <section class="card table-card spaced"><div class="section-head"><div><h2>Artikel für ${D.dayName(activeDate())}</h2><p class="section-sub">${n(s.list.length)} Artikel · ${n(s.units)} vorgeschlagene Stück</p></div></div>
       <div class="toolbar table-tools"><label class="search">${icon('search','sm')}<span class="sr-only">Artikel suchen</span><input id="orderSearch" placeholder="Artikel suchen" value="${esc(query)}"></label>
+      <label class="inline-select"><span class="sr-only">Lieferant filtern</span><select id="supplierFilter"><option value="all">Alle Lieferanten</option>
+      ${[...new Set(s.list.map(r=>r.r.supplier||''))].sort((a,b)=>a.localeCompare(b,'de')).map(v=>`<option value="${esc(v)}" ${supplierFilter===v?'selected':''}>${esc(v||'Ohne Lieferant')}</option>`).join('')}</select></label>
       <label class="inline-select"><span class="sr-only">Status filtern</span><select id="statusFilter">${[['all','Alle Status'],['missing','Angaben fehlen'],['review','Prüfung offen'],['ready','Bereit']].map(([v,l])=>`<option value="${v}" ${orderFilter===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
       <div id="orderTable">${filteredTable()}</div></section>`;
   }
   function filteredTable() {
-    const list=rows().filter(r=>(orderFilter==='all'||r.status===orderFilter)&&
+    const list=rows().filter(r=>(orderFilter==='all'||r.status===orderFilter)&&(supplierFilter==='all'||(r.r.supplier||'')===supplierFilter)&&
       (r.p.name+' '+r.p.id+' '+r.p.category).toLocaleLowerCase('de').includes(query.toLocaleLowerCase('de')));
     return tableHtml(list);
   }
@@ -182,16 +188,17 @@
   }
   function importView() {
     return heading('Datenimport','TCPOS-Verkaufsdaten für die lokale Prognose bereitstellen.',
-      button('Beispiel-CSV','sample','download','button-ghost'))+
+      `<a class="button button-ghost" href="testdaten-tcpos.csv" download>${icon('download','sm')} Test-CSV herunterladen</a>`)+
       `<div class="two-col"><section class="card stack"><div><div class="eyebrow">CSV-Datei</div><h2 class="spaced-sm">Verkäufe importieren</h2></div>
       <div class="dropzone" id="dropzone"><span class="metric-icon">${icon('upload','lg')}</span><strong>CSV-Datei ablegen</strong>
       <p class="muted">Oder eine Datei auf dem Gerät auswählen.</p>${button('Datei auswählen','choose-file','file','button-primary')}</div>
       <p class="muted">Der Import ersetzt die lokalen Demo-Daten erst nach einer Vorschau und Bestätigung.</p></section>
       <section class="card stack"><div><div class="eyebrow">Format</div><h2 class="spaced-sm">Erwartete Spalten</h2></div>
-      <div class="code-sample">Datum;Artikelnummer;Artikelname;Menge<br>2027-01-05;P01;Hähnchen-Sandwich;14</div>
+      <div class="code-sample">Datum;Artikelnummer;Artikelname;Menge;Lieferant;Verpackungseinheit<br>2027-01-05;P01;Hähnchen-Sandwich;14;Rösslibeck;6</div>
       <ul class="steps-list"><li><span class="step-number">1</span><div><strong>Datum</strong><p>Jahr-Monat-Tag oder Tag.Monat.Jahr.</p></div></li>
       <li><span class="step-number">2</span><div><strong>Artikelnummer und Name</strong><p>Eine eindeutige Nummer je Artikel.</p></div></li>
-      <li><span class="step-number">3</span><div><strong>Menge</strong><p>Verkaufte Stück als ganze Zahl ab null.</p></div></li></ul></section></div>
+      <li><span class="step-number">3</span><div><strong>Menge</strong><p>Verkaufte Stück als ganze Zahl ab null.</p></div></li>
+      <li><span class="step-number">4</span><div><strong>Optionale Angaben</strong><p>Lieferant und Verpackungseinheit können ergänzt werden. Fehlende Werte werden bei der Artikelprüfung erfasst.</p></div></li></ul></section></div>
       <section class="card spaced"><h2>Aktueller Datenstand</h2><p class="section-sub">${state.mode==='demo'?'Deterministische Beispieldaten':'Lokal importierte CSV'} · ${n(state.items.length)} Artikel · ${n(state.items.reduce((s,p)=>s+p.history.length,0))} Tageswerte</p></section>`;
   }
   function helpView() {
@@ -205,7 +212,7 @@
       <li><span class="step-number">2</span><div><strong>Prognose</strong><p>Ein lokales Regressionsmodell lernt Wochentage und Zeittrend aus den Verkäufen.</p></div></li>
       <li><span class="step-number">3</span><div><strong>Bestellplanung</strong><p>Bestand, offene Ware und Verpackungseinheiten bestimmen den Vorschlag.</p></div></li>
       <li><span class="step-number">4</span><div><strong>Freigabe und Export</strong><p>Das Team prüft die Liste und exportiert sie als CSV.</p></div></li></ul></section></div>
-      <div class="notice spaced">${icon('help')}<div><strong>Konzeptdemo</strong><p>Keine Live-Verbindung zu TCPOS oder migrolino. Es werden keine Bestellungen versendet. Die Beispielansicht verwendet HOCH-Elemente zur Präsentation und ist keine freigegebene Spitalanwendung.</p></div></div>`;
+      <div class="notice spaced">${icon('help')}<div><strong>Konzeptdemo</strong><p>Keine Live-Verbindung zu TCPOS oder migrolino. Es werden keine Bestellungen versendet. Die Beispielansicht verwendet HOCH-Elemente zur Präsentation und ist keine freigegebene Spitalanwendung. Das Logo stammt von der <a href="https://www.h-och.ch/ueber-uns/standorte/stgallen/" target="_blank" rel="noopener">Website von HOCH Health Ostschweiz</a>.</p></div></div>`;
   }
   function render() {
     nav(); main.innerHTML=({overview,forecast:forecastView,orders,import:importView,help:helpView}[route])();
@@ -240,6 +247,8 @@
       <div class="preview-box"><div class="metric-label">Prognostizierter Bedarf</div><strong>${n(r.demand)} Stück</strong>
       <div class="muted">${r.daily.map((v,i)=>D.dayShort(D.add(activeDate(),i))+' '+v.qty).join(' · ')}</div></div>
       <form id="itemForm"><div class="form-grid">
+        <label class="field">Lieferant<input name="supplier" list="supplierNames" maxlength="100" value="${esc(a.supplier||'')}" placeholder="Lieferant wählen" ${disabled} required></label>
+        <datalist id="supplierNames">${D.suppliers.map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist>
         <label class="field">Bestand bei Lieferung<input name="stock" type="number" min="0" step="1" value="${value(a.stock)}" placeholder="Unbekannt" ${disabled} required></label>
         <label class="field">Offene Ware<input name="open" type="number" min="0" step="1" value="${value(a.open)}" placeholder="Unbekannt" ${disabled} required></label>
         <label class="field">Verpackungseinheit<input name="pack" type="number" min="1" step="1" value="${a.pack}" ${disabled} required></label>
@@ -253,7 +262,7 @@
   function updatePreview() {
     const form=$('#itemForm'); if(!form||!editingId) return;
     const r=rows().find(x=>x.p.id===editingId); if(!r) return;
-    const f=new FormData(form), parse=k=>f.get(k)===''?null:Number(f.get(k));
+    const parse=k=>form.elements[k].value===''?null:Number(form.elements[k].value);
     const stock=parse('stock'),open=parse('open'),pack=parse('pack'),override=parse('override');
     const el=$('#livePreview'); if(!el) return;
     if(stock===null||open===null||!pack||[stock,open,pack,override].some(v=>v!==null&&(!Number.isInteger(v)||v<0))) {
@@ -268,9 +277,9 @@
   function saveItem(form) {
     if(plan().approved||!editingId||!form.reportValidity()) return;
     const f=new FormData(form), get=k=>f.get(k)===''?null:Number(f.get(k));
-    const rec={stock:get('stock'),open:get('open'),pack:get('pack'),override:get('override'),reviewed:f.has('reviewed')};
-    if([rec.stock,rec.open,rec.pack,rec.override].some(v=>v!==null&&(!Number.isSafeInteger(v)||v<0))||rec.pack<1) return;
-    plan().records[editingId]=rec; persist(); closeModal(); render(); toast('Artikel wurde aktualisiert.');
+    const rec={supplier:String(f.get('supplier')||'').trim(),stock:get('stock'),open:get('open'),pack:get('pack'),override:get('override'),reviewed:f.has('reviewed')};
+    if(!rec.supplier||[rec.stock,rec.open,rec.pack,rec.override].some(v=>v!==null&&(!Number.isSafeInteger(v)||v<0))||rec.pack<1) return;
+    plan().records[editingId]=rec; supplierFilter='all'; persist(); closeModal(); render(); toast('Artikel wurde aktualisiert.');
   }
   function approveModal() {
     const list=pending();
@@ -305,16 +314,17 @@
     const a=document.createElement('a'); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const csvCell=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  function exportPlan() {
-    const list=rows(), header=['Lieferdatum','Artikelnummer','Artikelname','Bedarf','Bestand','Offene Ware','Verpackungseinheit','Bestellmenge','Status'];
-    const out=[header,...list.map(r=>[activeDate(),r.p.id,r.p.name,r.demand,r.r.stock,r.r.open,r.r.pack,r.qty,
+  function exportPlan(onlySupplier=false) {
+    const list=rows().filter(r=>!onlySupplier||r.r.supplier===supplierFilter), header=['Lieferdatum','Lieferant','Artikelnummer','Artikelname','Bedarf','Bestand','Offene Ware','Verpackungseinheit','Bestellmenge','Status'];
+    const out=[header,...list.map(r=>[activeDate(),r.r.supplier,r.p.id,r.p.name,r.demand,r.r.stock,r.r.open,r.r.pack,r.qty,
       plan().approved?'Freigegeben':({missing:'Angaben fehlen',review:'Prüfung offen',ready:'Bereit'})[r.status]])];
-    download(`Bestellliste_${activeDate()}_${plan().approved?'freigegeben':'Entwurf'}.csv`,out.map(r=>r.map(csvCell).join(';')).join('\r\n'));
+    const suffix=onlySupplier?'_'+supplierFilter.replace(/[^\p{L}\p{N}-]/gu,'_'):'';
+    download(`Bestellliste_${activeDate()}${suffix}_${plan().approved?'freigegeben':'Entwurf'}.csv`,out.map(r=>r.map(csvCell).join(';')).join('\r\n'));
     toast(plan().approved?'Freigegebene Liste exportiert.':'Entwurf als CSV exportiert.');
   }
   function sampleCSV() {
-    const out=[['Datum','Artikelnummer','Artikelname','Menge']];
-    D.seeded().items.forEach(p=>p.history.forEach(h=>out.push([h.date,p.id,p.name,h.qty])));
+    const out=[['Datum','Artikelnummer','Artikelname','Menge','Lieferant','Verpackungseinheit']];
+    D.seeded().items.forEach(p=>p.history.forEach(h=>out.push([h.date,p.id,p.name,h.qty,p.supplier,p.pack])));
     download('TCPOS_Beispiel.csv',out.map(r=>r.map(csvCell).join(';')).join('\r\n')); toast('CSV-Beispiel heruntergeladen.');
   }
   function parseCSV(text) {
@@ -335,19 +345,28 @@
     const headers=rows.shift().map(normalize);
     const col=(...names)=>headers.findIndex(x=>names.includes(x));
     const cols=[col('datum','date'),col('artikelnummer','artikelid','sku','id'),col('artikelname','name','artikel'),col('menge','stückzahl','stueckzahl','absatz','quantity')];
+    const supplierCol=col('lieferant','supplier'), packCol=col('verpackungseinheit','gebinde','pack');
     if(cols.some(x=>x<0)) throw Error('Erwartet werden die Spalten Datum, Artikelnummer, Artikelname und Menge.');
     const items=new Map(); let min='',max='';
     rows.forEach((row,i)=>{
       let [day,id,name,qty]=cols.map(c=>(row[c]||'').trim());
+      let supplier=(row[supplierCol]||'').trim(), packText=(row[packCol]||'').trim();
+      supplier=D.suppliers.find(s=>s.toLocaleLowerCase('de')===supplier.toLocaleLowerCase('de'))||supplier;
+      const pack=packText?Number(packText):1;
       const m=day.match(/^(\d{2})\.(\d{2})\.(\d{4})$/); if(m)day=`${m[3]}-${m[2]}-${m[1]}`;
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||Number.isNaN(D.date(day).getTime())||D.iso(D.date(day))!==day||
-        !id||!name||!/^\d+$/.test(qty)||!Number.isSafeInteger(Number(qty))) throw Error(`Ungültige Angaben in Zeile ${i+2}.`);
-      if(!items.has(id))items.set(id,{id,name,category:'Importiert',pack:1,fresh:false,needsReview:true,historyMap:new Map()});
-      const p=items.get(id); p.historyMap.set(day,(p.historyMap.get(day)||0)+Number(qty));
+        !id||!name||!/^\d+$/.test(qty)||!Number.isSafeInteger(Number(qty))||supplier.length>100||
+        (packText&&(!/^\d+$/.test(packText)||!Number.isSafeInteger(pack)||pack<1))) throw Error(`Ungültige Angaben in Zeile ${i+2}.`);
+      if(!items.has(id))items.set(id,{id,name,category:'Importiert',supplier,pack,packSet:!!packText,fresh:false,needsReview:true,historyMap:new Map()});
+      const p=items.get(id);
+      if(p.name!==name||(supplier&&p.supplier&&p.supplier!==supplier)||(packText&&p.packSet&&p.pack!==pack)) throw Error(`Widersprüchliche Artikeldaten in Zeile ${i+2}.`);
+      if(supplier) p.supplier=supplier;
+      if(packText) {p.pack=pack;p.packSet=true;}
+      p.historyMap.set(day,(p.historyMap.get(day)||0)+Number(qty));
       if(!min||day<min)min=day; if(!max||day>max)max=day;
     });
     if(items.size>2000)throw Error('Für diese Demo sind maximal 2.000 Artikel vorgesehen.');
-    return {min,max,items:[...items.values()].map(({historyMap,...p})=>({...p,history:[...historyMap].sort(([a],[b])=>a.localeCompare(b)).map(([date,qty])=>({date,qty}))}))};
+    return {min,max,items:[...items.values()].map(({historyMap,packSet,...p})=>({...p,history:[...historyMap].sort(([a],[b])=>a.localeCompare(b)).map(([date,qty])=>({date,qty}))}))};
   }
   async function readFile(file) {
     try {
@@ -388,6 +407,7 @@
     switch(act) {
       case 'navigate': navigate(el.dataset.route); break;
       case 'cycle': selectCycle(el.dataset.cycle); break;
+      case 'supplier-orders': supplierFilter=el.dataset.supplier; orderFilter='all'; query=''; navigate('orders'); break;
       case 'chart-mode': chartMode=el.dataset.mode; render(); break;
       case 'chart-day': dayModal(el.dataset.date); break;
       case 'edit': editItem(el.dataset.id); break;
@@ -402,15 +422,16 @@
       case 'reopen': simpleConfirm('reopen','Bearbeitung öffnen','Die lokale Freigabe wird zurückgenommen. Die Mengen können wieder bearbeitet werden.','confirm-reopen','Bearbeitung öffnen'); break;
       case 'confirm-reopen': plan().approved=false; plan().approvedAt=null; persist(); closeModal(); render(); toast('Bearbeitung geöffnet.'); break;
       case 'export': exportPlan(); break;
+      case 'export-supplier': exportPlan(true); break;
       case 'sample': sampleCSV(); break;
       case 'choose-file': $('#fileInput').click(); break;
       case 'confirm-import':
         if(!pendingImport)break;
-        state=D.fromImport(pendingImport.items); pendingImport=null; cycle=0; forecastId=state.items[0].id;
+        state=D.fromImport(pendingImport.items); pendingImport=null; cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id;
         persist(); closeModal(); navigate('overview'); toast('CSV-Daten wurden übernommen.'); break;
       case 'reset': simpleConfirm('reset','Demo zurücksetzen','Alle lokalen Änderungen und importierten Daten werden durch die ursprünglichen Beispieldaten ersetzt.','confirm-reset','Zurücksetzen'); break;
       case 'confirm-reset':
-        state=D.seeded(); cycle=0; forecastId=state.items[0].id; persist(); closeModal(); navigate('overview'); toast('Demo zurückgesetzt.'); break;
+        state=D.seeded(); cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id; persist(); closeModal(); navigate('overview'); toast('Demo zurückgesetzt.'); break;
       case 'start-tour': tour=0; navigate(tourSteps[0][0]); break;
       case 'tour-prev': if(tour>0){tour--;navigate(tourSteps[tour][0]);} break;
       case 'tour-next': if(tour===tourSteps.length-1){tour=-1;renderTour();toast('Vorführung beendet.');}else if(tour>=0){tour++;navigate(tourSteps[tour][0]);} break;
@@ -426,6 +447,7 @@
   });
   document.addEventListener('change',e=>{
     if(e.target.id==='statusFilter'){orderFilter=e.target.value;$('#orderTable').innerHTML=filteredTable();}
+    if(e.target.id==='supplierFilter'){supplierFilter=e.target.value;render();}
     if(e.target.id==='forecastProduct'){forecastId=e.target.value;render();}
     if(e.target.id==='fileInput'&&e.target.files[0])readFile(e.target.files[0]);
   });

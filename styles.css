@@ -21,6 +21,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 .sidebar { width:244px; flex:0 0 244px; position:sticky; top:0; height:100vh; display:flex; flex-direction:column; background:var(--surface); border-right:1px solid var(--line); z-index:10 }
 .brand { padding:27px 24px 23px }
 .hospital-logo { width:164px; height:auto; display:block }
+.hospital-site { display:block; margin-top:7px; color:var(--muted); font-size:11px; font-weight:650; letter-spacing:.01em }
+.supplier-chips,.export-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.supplier-chip { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:#f7f9f4; text-align:left }
+.supplier-chip:hover { background:var(--soft); border-color:#b7cc82 }
+.supplier-chip span,.supplier-cell { color:var(--muted); font-size:12px }
 .brand-divider { height:1px; background:var(--line); margin:23px 0 18px }
 .brand-name { display:flex; align-items:center; gap:11px }
 .brand-symbol { display:grid; place-items:center; width:39px; height:39px; border-radius:12px; background:var(--dark); color:var(--lime-bright); font-weight:800; font-size:23px; line-height:1 }
@@ -54,7 +59,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 .icon { width:20px; height:20px; flex:none; display:inline-block; vertical-align:middle; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
 .icon.sm { width:16px; height:16px }
 .icon.lg { width:23px; height:23px }
-.button,.icon-button { border:1px solid transparent; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:700; line-height:1.25; white-space:nowrap; transition:background .15s,transform .15s,border-color .15s; }
+.button,.icon-button { border:1px solid transparent; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; gap:8px; font-weight:700; line-height:1.25; white-space:nowrap; text-decoration:none; transition:background .15s,transform .15s,border-color .15s; }
 .button { padding:10px 15px; min-height:39px; font-size:13px }
 .button:active,.icon-button:active { transform:translateY(1px) }
 .button-primary { background:var(--lime); color:#1b2b14; border-color:#9abe29 }

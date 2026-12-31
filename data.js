@@ -1,5 +1,9 @@
 /* Deterministische Beispieldaten und reine Berechnungen für die lokale Demo. */
 const DemoData = (() => {
+  const suppliers=['Lichtensteiger','Schwyter','Rösslibeck','Mohn','Rohner'];
+  // Die Zuordnungen dienen ausschliesslich als Beispieldaten.
+  const demoSuppliers=['Rösslibeck','Schwyter','Rösslibeck','Rohner','Lichtensteiger','Rohner','Mohn','Mohn','Rohner','Lichtensteiger','Lichtensteiger','Rösslibeck'];
+  const demoSupplier=id=>demoSuppliers[Number(String(id).replace(/^P/,''))-1]||'';
   const products = [
     ['P01','Hähnchen-Sandwich','Frischwaren',6,true,15],
     ['P02','Bircher-Müsli','Frischwaren',6,true,11],
@@ -25,7 +29,8 @@ const DemoData = (() => {
   const dayName = s => format(s,{weekday:'long'});
   const dayShort = s => format(s,{weekday:'short'}).replace('.','');
   function seeded() {
-    const last='2027-01-10', factors=[0.72,1.02,1.10,1.07,1.02,1.16,0.94];
+    const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Zurich'});
+    const last=add(today,-1), factors=[0.72,1.02,1.10,1.07,1.02,1.16,0.94];
     const items=products.map(([id,name,category,pack,fresh,base],p) => {
       const history=[];
       for(let i=0;i<70;i++){
@@ -34,22 +39,29 @@ const DemoData = (() => {
         const trend=0.92+0.12*i/69;
         history.push({date:day,qty:Math.max(1,Math.round(base*factors[weekday(day)]*variation*trend))});
       }
-      return {id,name,category,pack,fresh,history};
+      return {id,name,category,pack,fresh,supplier:demoSupplier(id),history};
     });
-    const state={version:1,mode:'demo',start:'2027-01-12',items,plans:{}};
+    const state={version:1,mode:'demo',start:nextTuesday(last),items,plans:{}};
     ensurePlans(state);
     return state;
   }
   function ensurePlans(state) {
+    if(state.mode==='demo') state.items.forEach(p=>{ if(!p.supplier) p.supplier=demoSupplier(p.id); });
     [state.start,add(state.start,3)].forEach((day,cycle) => {
-      if(state.plans[day]) return;
-      const records={};
+      if(state.plans[day]) {
+        state.items.forEach(p=>{
+          const r=state.plans[day].records[p.id];
+          if(r && r.supplier===undefined) r.supplier=p.supplier||'';
+        });
+        return;
+      }
+      const records=Object.create(null);
       state.items.forEach((p,i) => {
         const demo=state.mode==='demo';
         records[p.id]={
           stock:demo ? ([3,8].includes(i) && cycle===0 ? null : [10,6,8,18,5,12,4,12,9,8,3,6][i]) : null,
           open:demo? ([0,4].includes(i)?4:0) : null,
-          pack:p.pack,override:null,reviewed:demo && [2,6,10,11].includes(i)
+          pack:p.pack,supplier:p.supplier||'',override:null,reviewed:demo && [2,6,10,11].includes(i)
         };
       });
       state.plans[day]={records,approved:false,approvedAt:null};
@@ -115,7 +127,7 @@ const DemoData = (() => {
     const suggested=raw===null?null:Math.ceil(raw/Math.max(1,r.pack))*Math.max(1,r.pack);
     const qty=r.override===null?suggested:r.override;
     const low=daily.some(v=>v.confidence==='low');
-    const status=!known?'missing':((p.fresh||p.needsReview||low)&&!r.reviewed?'review':'ready');
+    const status=!known||!r.supplier?.trim()?'missing':((p.fresh||p.needsReview||low)&&!r.reviewed?'review':'ready');
     return {p,r,daily,demand,raw,suggested,qty,low,status};
   }
   function rows(state,day) {
@@ -127,5 +139,5 @@ const DemoData = (() => {
     const state={version:1,mode:'import',start:nextTuesday(last),items,plans:{}};
     ensurePlans(state); return state;
   }
-  return {iso,date,add,weekday,nextTuesday,format,longDate,shortDate,dayName,dayShort,seeded,ensurePlans,forecast,row,rows,fromImport};
+  return {suppliers,iso,date,add,weekday,nextTuesday,format,longDate,shortDate,dayName,dayShort,seeded,ensurePlans,forecast,row,rows,fromImport};
 })();
