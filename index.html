@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f2">
+  <title>Bestellassistent · pick up</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Zum Inhalt</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Hauptnavigation">
+      <div class="brand">
+        <img class="hospital-logo" src="assets/hoch-logo.png" alt="HOCH Health Ostschweiz">
+        <div class="brand-divider"></div>
+        <div class="brand-name"><span class="brand-symbol" aria-hidden="true">P</span><span><strong>pick up</strong><small>MINIMARKET</small></span></div>
+      </div>
+      <div class="nav-caption">Arbeitsbereich</div>
+      <nav id="mainNav" class="main-nav"></nav>
+      <div class="side-bottom">
+        <div class="environment">
+          <span class="environment-dot"></span>
+          <div><strong>Demo-Umgebung</strong><small>Lokale Beispieldaten</small></div>
+        </div>
+        <button class="side-help" data-action="navigate" data-route="help" id="helpNav"></button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="icon-button menu-toggle" id="menuToggle" aria-label="Navigation öffnen" aria-expanded="false"></button>
+        <div class="breadcrumbs"><span>Arbeitsbereich</span><span class="crumb-divider">/</span><strong id="crumb">Übersicht</strong></div>
+        <div class="top-actions">
+          <button class="button button-ghost tour-trigger" data-action="start-tour" id="tourTrigger"></button>
+          <div class="profile" title="Demo-Team"><span class="avatar">PT</span><span class="profile-copy"><strong>Team Pick up</strong><small>Demo-Rolle</small></span></div>
+        </div>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" id="modal">
+      <div id="modalContent"></div>
+    </section>
+  </div>
+  <div class="toast-region" id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <section class="tour-panel" id="tourPanel" aria-label="Geführte Vorführung" hidden></section>
+  <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
+</body>
+</html>
