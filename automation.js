@@ -22,11 +22,13 @@ const OrderAutomation = (() => {
       if(!r) {problems.push(`${label}: Planzeile fehlt.`);continue;}
       const last=p.history.filter(h=>h.date<today).at(-1)?.date;
       if(!last||distance(D,today,last)>policy.salesDays) {problems.push(`${label}: Verkaufsdaten fehlen oder sind zu alt.`);continue;}
+      if(p.history.some(h=>h.date>today)) {problems.push(`${label}: Verkaufsdatei enthält Daten aus der Zukunft.`);continue;}
       if(!D.suppliers.includes(r.supplier)) {problems.push(`${label}: Lieferant ist nicht in der freigegebenen Beispielliste.`);continue;}
       const checked=Date.parse(r.checkedAt||''), age=(now.getTime()-checked)/3600000;
       if(!r.reviewed||!Number.isFinite(age)||age<0||age>policy.stockHours) {problems.push(`${label}: Aktuelle Bestands- und Mengenprüfung fehlt.`);continue;}
       if(![r.stock,r.open,r.pack].every(Number.isSafeInteger)||r.stock<0||r.open<0||r.pack<1) {problems.push(`${label}: Bestand, offene Ware oder Gebinde ungültig.`);continue;}
-      const row=D.row(p,r,day,days);
+      const history={...p,history:p.history.filter(h=>h.date<today)};
+      const row=D.row(history,r,day,days);
       if(row.low) {problems.push(`${label}: Prognosegrundlage ist zu schwach.`);continue;}
       if(r.override!==null&&r.override!==undefined&&r.override!==row.suggested) {problems.push(`${label}: Manuelle Menge weicht vom Automatikvorschlag ab.`);continue;}
       if(row.suggested>policy.maxLine) {problems.push(`${label}: Einzelmenge überschreitet das Limit.`);continue;}
