@@ -1,7 +1,7 @@
 # KI-Bestellassistent · pick up MINIMARKET
 
-Öffentliche Konzeptdemo für das Kantonsspital St.Gallen mit fiktiven Verkaufsdaten. Die Zuordnung der Beispielartikel zu Lichtensteiger, Schwyter, Rösslibeck, Mohn und Rohner ist beispielhaft.
+Öffentliche Konzeptdemo mit Verkaufsprognose, Lieferantenlisten und simulierter Bestellautomatik. Der Browser-Zeitplan benötigt eine geöffnete Seite. Ein lokaler Node.js-Worker ist im Paket automatik-demo.zip enthalten.
 
-Unter Datenimport steht die Testdatei mit 840 Verkaufszeilen bereit. Bestelllisten lassen sich nach Lieferant filtern und einzeln als CSV exportieren. CSV-Importe und Änderungen bleiben im jeweiligen Browser.
+Es werden keine Bestellungen versendet. Eine Live-Verbindung zu TCPOS oder migrolino besteht nicht. Für den produktiven Anschluss fehlen die freigegebene Bestellschnittstelle, verlässliche Bestandsdaten und abgestimmte Bestellregeln.
 
-Die App ist keine freigegebene Spitalanwendung. Es bestehen keine Live-Verbindungen zu TCPOS oder migrolino. Es werden keine Bestellungen versendet. Das Logo stammt von https://www.h-och.ch/ueber-uns/standorte/stgallen/
+CSV-Importe und Änderungen bleiben im jeweiligen Browser. Artikelzuordnungen sind beispielhaft. Das Logo stammt von https://www.h-och.ch/ueber-uns/standorte/stgallen/

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const D=DemoData, KEY='pickup-order-demo-v1';
+  const D=DemoData, A=OrderAutomation, KEY='pickup-order-demo-v1';
   const $=s=>document.querySelector(s);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const n=v=>new Intl.NumberFormat('de-DE').format(v);
@@ -34,11 +34,16 @@
     lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
   };
   const icon=(name,size='')=>`<svg class="icon ${size}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]||paths.file}</svg>`;
-  const routes={overview:['Übersicht','grid'],forecast:['Prognosen','chart'],orders:['Bestelllisten','list'],import:['Datenimport','upload'],help:['Demo & Hilfe','help']};
+  const routes={overview:['Übersicht','grid'],forecast:['Prognosen','chart'],orders:['Bestelllisten','list'],automation:['Automatik','spark'],import:['Datenimport','upload'],help:['Demo & Hilfe','help']};
   let state;
   try { state=JSON.parse(localStorage.getItem(KEY)); if(!state||state.version!==1||!state.items?.length||!state.plans) state=null; } catch { state=null; }
   if(!state) state=D.seeded();
   D.ensurePlans(state);
+  function initAutomation() {
+    if(!state.automation||!A.validPolicy(state.automation.policy||{})||!Array.isArray(state.automation.logs))
+      state.automation={enabled:false,policy:A.defaults(),logs:[]};
+  }
+  initAutomation();
   let route=routes[location.hash.slice(1)]?location.hash.slice(1):'overview';
   let cycle=0, chartMode='week', orderFilter='all', supplierFilter='all', query='', forecastId=state.items[0].id;
   let tour=-1, modalKind='', pendingImport=null, editingId=null, lastFocus=null;
@@ -201,9 +206,40 @@
       <li><span class="step-number">4</span><div><strong>Optionale Angaben</strong><p>Lieferant und Verpackungseinheit können ergänzt werden. Fehlende Werte werden bei der Artikelprüfung erfasst.</p></div></li></ul></section></div>
       <section class="card spaced"><h2>Aktueller Datenstand</h2><p class="section-sub">${state.mode==='demo'?'Deterministische Beispieldaten':'Lokal importierte CSV'} · ${n(state.items.length)} Artikel · ${n(state.items.reduce((s,p)=>s+p.history.length,0))} Tageswerte</p></section>`;
   }
+  function automationView() {
+    const a=state.automation,p=a.policy, logs=a.logs;
+    return heading('Bestellautomatik','Prognosen prüfen und Bestelllisten automatisch simulieren.',
+      button('Automatiklauf testen','auto-run','spark','button-primary'))+
+      `<div class="notice warn"><div>${icon('alert')} <strong>Simulationsbetrieb</strong></div><p>Es werden keine Bestellungen an migrolino gesendet. Zeitgesteuerte Läufe funktionieren nur, solange diese Seite geöffnet ist. Liefertermine und Bestellzeiten sind Beispiele.</p></div>
+      <div class="two-col spaced"><section class="card stack"><div><div class="eyebrow">Ablauf</div><h2 class="spaced-sm">Automatische Planung</h2></div>
+      <ol class="steps-list"><li><span class="step-number">1</span><div><strong>Verkäufe analysieren</strong><p>Das lokale Modell prognostiziert den Bedarf bis zur nächsten Lieferung.</p></div></li>
+      <li><span class="step-number">2</span><div><strong>Mengen berechnen</strong><p>Bedarf abzüglich geprüftem Bestand und offener Ware, auf volle Gebinde gerundet.</p></div></li>
+      <li><span class="step-number">3</span><div><strong>Regeln prüfen</strong><p>Aktuelle Angaben, ausreichende Historie, bekannte Lieferanten und Mengenlimits sind erforderlich.</p></div></li>
+      <li><span class="step-number">4</span><div><strong>Liste simulieren</strong><p>Bei erfüllten Regeln wird einmal je Lieferdatum ein lokaler Auftrag protokolliert.</p></div></li></ol>
+      <div class="segmented">${dates().map((d,i)=>`<button data-action="cycle" data-cycle="${i}" class="${cycle===i?'active':''}">${D.dayName(d)} · ${D.shortDate(d)}</button>`).join('')}</div>
+      ${state.mode==='demo'?button('Demo-Prüfdaten einsetzen','auto-prepare','refresh','button-ghost'): '<p class="muted">Für importierte Daten müssen Bestand und Prüfung je Artikel erfasst werden.</p>'}</section>
+      <section class="card stack"><div><div class="eyebrow">Einstellungen</div><h2 class="spaced-sm">Regeln und Zeitplan</h2></div>
+      <form id="automationForm" class="stack"><div class="form-grid">
+      <label class="field">Beispiel-Bestellzeit<input type="time" name="time" value="${esc(p.time)}" required></label>
+      <label class="field">Max. Stück je Artikel<input type="number" name="maxLine" min="1" max="100000" value="${p.maxLine}" required></label>
+      <label class="field">Max. Stück je Lauf<input type="number" name="maxTotal" min="1" max="1000000" value="${p.maxTotal}" required></label>
+      <label class="field">Bestandsprüfung max. Stunden<input type="number" name="stockHours" min="1" max="168" value="${p.stockHours}" required></label>
+      <label class="field">Verkäufe max. Tage alt<input type="number" name="salesDays" min="1" max="14" value="${p.salesDays}" required></label></div>
+      <p class="muted">Beispielrhythmus in Schweizer Zeit · Montag für Dienstag und Donnerstag für Freitag.</p>
+      <label class="check-label"><input type="checkbox" name="enabled" ${a.enabled?'checked':''}> Zeitgesteuerte Demo-Läufe aktivieren</label>
+      <button class="button button-dark" type="submit">Einstellungen speichern</button></form></section></div>
+      <section class="card spaced"><div class="section-head"><div><h2>Laufprotokoll</h2><p class="section-sub">${logs.length} lokale Einträge · keine Übermittlung</p></div></div>
+      ${logs.length?logs.map(l=>`<details class="run-entry"><summary><strong>${D.longDate(l.day)}</strong><span class="badge ${l.status==='simuliert'?'ready':'missing'}">${esc(l.status)}</span><span>${n(l.total)} Stück · ${l.trigger==='zeitplan'?'Zeitplan':'Test'}</span></summary>
+        <p class="muted">${esc(new Date(l.at).toLocaleString('de-CH',{timeZone:'Europe/Zurich'}))}</p>
+        ${l.problems.length?`<ul>${l.problems.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+        ${l.lines.length?`<div class="pending-list">${l.lines.map(x=>`<div class="line-item"><span>${esc(x.name)} · ${esc(x.supplier)}</span><strong>${n(x.quantity)} Stk.</strong></div>`).join('')}</div>${button('Simulierte Liste exportieren','auto-export','download','button-ghost',`data-at="${esc(l.at)}"`)}`:''}</details>`).join(''):'<p class="muted">Noch kein Lauf ausgeführt. Starten Sie einen Test oder aktivieren Sie den Zeitplan.</p>'}</section>
+      <section class="card spaced stack"><h2>Zeitplan unabhängig vom Browser</h2><p class="muted">Der lokale Node.js-Worker erstellt simulierte Listen aus aktualisierten Eingabedateien, solange er läuft. Die Anleitung ist im Paket enthalten.</p>
+      <a class="button button-ghost" href="automatik-demo.zip" download>${icon('download','sm')} Worker und Anleitung herunterladen</a>
+      <h2>Produktiver Anschluss</h2><p class="muted">Für echten Versand werden eine freigegebene migrolino-Schnittstelle, bestätigte Bestandsdaten und abgestimmte Bestellregeln benötigt. <a href="https://migrolino-wholesale.ch/logistik/bestellablauf/" target="_blank" rel="noopener">migrolino beschreibt seine Bestellwege hier.</a></p></section>`;
+  }
   function helpView() {
     return heading('Demo & Hilfe','Informationen zur Vorführung und zum lokalen Betrieb.')+
-      `<div class="two-col"><section class="card stack"><h2>Geführte Vorführung</h2><p class="muted">Die Tour führt durch Übersicht, Prognose, Bestellliste und Import. Alle Änderungen bleiben in diesem Browser.</p>
+      `<div class="two-col"><section class="card stack"><h2>Geführte Vorführung</h2><p class="muted">Die Tour führt durch Übersicht, Prognose, Bestellliste, Automatik und Import. Alle Änderungen bleiben in diesem Browser.</p>
       ${button('Vorführung starten','start-tour','play','button-primary')}
       <hr><h2>Demo zurücksetzen</h2><p class="muted">Stellt die ursprünglichen Beispieldaten wieder her und entfernt lokale Änderungen und Importe.</p>
       ${button('Beispieldaten zurücksetzen','reset','refresh','button-ghost')}</section>
@@ -215,7 +251,7 @@
       <div class="notice spaced">${icon('help')}<div><strong>Konzeptdemo</strong><p>Keine Live-Verbindung zu TCPOS oder migrolino. Es werden keine Bestellungen versendet. Die Beispielansicht verwendet HOCH-Elemente zur Präsentation und ist keine freigegebene Spitalanwendung. Das Logo stammt von der <a href="https://www.h-och.ch/ueber-uns/standorte/stgallen/" target="_blank" rel="noopener">Website von HOCH Health Ostschweiz</a>.</p></div></div>`;
   }
   function render() {
-    nav(); main.innerHTML=({overview,forecast:forecastView,orders,import:importView,help:helpView}[route])();
+    nav(); main.innerHTML=({overview,forecast:forecastView,orders,automation:automationView,import:importView,help:helpView}[route])();
     const dz=$('#dropzone');
     if(dz) {
       ['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('dragging');}));
@@ -277,7 +313,7 @@
   function saveItem(form) {
     if(plan().approved||!editingId||!form.reportValidity()) return;
     const f=new FormData(form), get=k=>f.get(k)===''?null:Number(f.get(k));
-    const rec={supplier:String(f.get('supplier')||'').trim(),stock:get('stock'),open:get('open'),pack:get('pack'),override:get('override'),reviewed:f.has('reviewed')};
+    const rec={supplier:String(f.get('supplier')||'').trim(),stock:get('stock'),open:get('open'),pack:get('pack'),override:get('override'),reviewed:f.has('reviewed'),checkedAt:f.has('reviewed')?new Date().toISOString():null};
     if(!rec.supplier||[rec.stock,rec.open,rec.pack,rec.override].some(v=>v!==null&&(!Number.isSafeInteger(v)||v<0))||rec.pack<1) return;
     plan().records[editingId]=rec; supplierFilter='all'; persist(); closeModal(); render(); toast('Artikel wurde aktualisiert.');
   }
@@ -327,47 +363,47 @@
     D.seeded().items.forEach(p=>p.history.forEach(h=>out.push([h.date,p.id,p.name,h.qty,p.supplier,p.pack])));
     download('TCPOS_Beispiel.csv',out.map(r=>r.map(csvCell).join(';')).join('\r\n')); toast('CSV-Beispiel heruntergeladen.');
   }
-  function parseCSV(text) {
-    text=text.replace(/^\uFEFF/,''); const first=text.split(/\r?\n/)[0];
-    const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':',';
-    let rows=[],row=[],field='',quoted=false;
-    for(let i=0;i<text.length;i++){
-      const ch=text[i];
-      if(ch==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
-      else if(!quoted&&ch===sep){row.push(field);field='';}
-      else if(!quoted&&(ch==='\n'||ch==='\r')){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(x=>x.trim()))rows.push(row);row=[];field='';}
-      else field+=ch;
-    }
-    if(quoted) throw Error('Die CSV enthält ein nicht geschlossenes Anführungszeichen.');
-    row.push(field); if(row.some(x=>x.trim()))rows.push(row);
-    if(rows.length<2) throw Error('Die Datei enthält keine Verkaufszeilen.');
-    const normalize=s=>s.toLowerCase().trim().replace(/[^a-z0-9äöüß]/g,'');
-    const headers=rows.shift().map(normalize);
-    const col=(...names)=>headers.findIndex(x=>names.includes(x));
-    const cols=[col('datum','date'),col('artikelnummer','artikelid','sku','id'),col('artikelname','name','artikel'),col('menge','stückzahl','stueckzahl','absatz','quantity')];
-    const supplierCol=col('lieferant','supplier'), packCol=col('verpackungseinheit','gebinde','pack');
-    if(cols.some(x=>x<0)) throw Error('Erwartet werden die Spalten Datum, Artikelnummer, Artikelname und Menge.');
-    const items=new Map(); let min='',max='';
-    rows.forEach((row,i)=>{
-      let [day,id,name,qty]=cols.map(c=>(row[c]||'').trim());
-      let supplier=(row[supplierCol]||'').trim(), packText=(row[packCol]||'').trim();
-      supplier=D.suppliers.find(s=>s.toLocaleLowerCase('de')===supplier.toLocaleLowerCase('de'))||supplier;
-      const pack=packText?Number(packText):1;
-      const m=day.match(/^(\d{2})\.(\d{2})\.(\d{4})$/); if(m)day=`${m[3]}-${m[2]}-${m[1]}`;
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||Number.isNaN(D.date(day).getTime())||D.iso(D.date(day))!==day||
-        !id||!name||!/^\d+$/.test(qty)||!Number.isSafeInteger(Number(qty))||supplier.length>100||
-        (packText&&(!/^\d+$/.test(packText)||!Number.isSafeInteger(pack)||pack<1))) throw Error(`Ungültige Angaben in Zeile ${i+2}.`);
-      if(!items.has(id))items.set(id,{id,name,category:'Importiert',supplier,pack,packSet:!!packText,fresh:false,needsReview:true,historyMap:new Map()});
-      const p=items.get(id);
-      if(p.name!==name||(supplier&&p.supplier&&p.supplier!==supplier)||(packText&&p.packSet&&p.pack!==pack)) throw Error(`Widersprüchliche Artikeldaten in Zeile ${i+2}.`);
-      if(supplier) p.supplier=supplier;
-      if(packText) {p.pack=pack;p.packSet=true;}
-      p.historyMap.set(day,(p.historyMap.get(day)||0)+Number(qty));
-      if(!min||day<min)min=day; if(!max||day>max)max=day;
-    });
-    if(items.size>2000)throw Error('Für diese Demo sind maximal 2.000 Artikel vorgesehen.');
-    return {min,max,items:[...items.values()].map(({historyMap,packSet,...p})=>({...p,history:[...historyMap].sort(([a],[b])=>a.localeCompare(b)).map(([date,qty])=>({date,qty}))}))};
+  function runAutomation(day,trigger='manual') {
+    const result=A.run(D,state,day,state.automation,new Date(),trigger);
+    if(!result.duplicate) persist();
+    toast(result.duplicate?'Für dieses Lieferdatum wurde bereits eine Liste simuliert.':
+      result.entry.status==='simuliert'?'Simulierte Bestellliste erstellt.':'Automatiklauf gestoppt. Gründe stehen im Protokoll.');
+    if(route==='automation') render();
   }
+  function prepareAutomationDemo() {
+    if(state.mode!=='demo') return;
+    const now=new Date().toISOString(), records=plan().records;
+    state.items.forEach((p,i)=>{
+      const r=records[p.id];
+      if(r.stock===null) r.stock=[10,6,8,18,5,12,4,12,9,8,3,6][i]??0;
+      if(r.open===null) r.open=0;
+      r.reviewed=true; r.checkedAt=now;
+    });
+    persist(); render(); toast('Ausschliesslich Demo-Prüfdaten eingesetzt.');
+  }
+  function saveAutomation(form) {
+    if(!form.reportValidity()) return;
+    const f=new FormData(form), policy={time:String(f.get('time'))};
+    for(const key of ['maxLine','maxTotal','stockHours','salesDays']) policy[key]=Number(f.get(key));
+    if(!A.validPolicy(policy)) {toast('Bitte gültige Regeln eingeben.');return;}
+    state.automation.policy=policy; state.automation.enabled=f.has('enabled'); persist(); render();
+    toast('Demo-Einstellungen gespeichert.'); checkSchedule();
+  }
+  function checkSchedule() {
+    const a=state.automation;
+    if(!a.enabled) return;
+    const day=A.due(D,dates(),a.policy);
+    if(!day||a.logs.some(l=>l.day===day&&(l.trigger==='zeitplan'||l.status==='simuliert'))) return;
+    runAutomation(day,'zeitplan');
+  }
+  function exportAutomation(at) {
+    const l=state.automation.logs.find(x=>x.at===at&&x.status==='simuliert'); if(!l) return;
+    const out=[['Status','Lieferdatum','Lieferant','Artikelnummer','Artikelname','Bedarf','Gebinde','Menge'],
+      ...l.lines.map(x=>['SIMULATION',l.day,x.supplier,x.id,x.name,x.demand,x.pack,x.quantity])];
+    download(`SIMULATION_${l.day}.csv`,out.map(r=>r.map(csvCell).join(';')).join('\r\n'));
+    toast('Simulationsliste exportiert.');
+  }
+  const parseCSV=text=>SalesCSV.parseCSV(text,D);
   async function readFile(file) {
     try {
       if(!file.name.toLowerCase().endsWith('.csv'))throw Error('Bitte eine CSV-Datei auswählen.');
@@ -387,6 +423,7 @@
     ['overview','Bestellübersicht','Hier sehen Sie den nächsten Bestelllauf, den prognostizierten Bedarf und offene Prüfungen. Wechseln Sie zwischen Dienstag und Freitag.'],
     ['forecast','Nachfrage erklären','Das lokale Modell lernt aus Wochentagen und Zeittrend. Die Balken zeigen die letzten vier gleichen Wochentage.'],
     ['orders','Bestellliste prüfen','Öffnen Sie einen Artikel, ergänzen Sie Bestand und offene Ware und prüfen Sie die Menge. Die Freigabe bleibt beim Team.'],
+    ['automation','Automatik vorführen','Setzen Sie Demo-Prüfdaten ein und testen Sie den Automatiklauf. Fehlende Angaben oder überschrittene Limits stoppen die Simulation.'],
     ['import','Daten bereitstellen','Eine CSV aus TCPOS kann lokal importiert werden. Die Beispiel-CSV zeigt das benötigte Format.'],
     ['help','Betrieb und Grenzen','Die Demo läuft lokal. Es gibt keine Live-Verbindung zu TCPOS oder migrolino und keinen Versand von Bestellungen.']
   ];
@@ -417,8 +454,11 @@
         if(pending().length) { approveModal(); break; }
         plan().approved=true; plan().approvedAt=new Date().toISOString(); persist(); closeModal(); render(); toast('Bestellliste lokal freigegeben.'); break;
       case 'simulate-review':
-        Object.values(plan().records).forEach((r,i)=>{if(r.stock===null)r.stock=[10,6,8,18,5,12,4,12,9,8,3,6][i]??0;if(r.open===null)r.open=0;r.reviewed=true;});
+        Object.values(plan().records).forEach((r,i)=>{if(r.stock===null)r.stock=[10,6,8,18,5,12,4,12,9,8,3,6][i]??0;if(r.open===null)r.open=0;r.reviewed=true;r.checkedAt=new Date().toISOString();});
         persist(); closeModal(); render(); toast('Beispielprüfung simuliert. Bitte Freigabe bestätigen.'); break;
+      case 'auto-prepare': prepareAutomationDemo(); break;
+      case 'auto-run': runAutomation(activeDate()); break;
+      case 'auto-export': exportAutomation(el.dataset.at); break;
       case 'reopen': simpleConfirm('reopen','Bearbeitung öffnen','Die lokale Freigabe wird zurückgenommen. Die Mengen können wieder bearbeitet werden.','confirm-reopen','Bearbeitung öffnen'); break;
       case 'confirm-reopen': plan().approved=false; plan().approvedAt=null; persist(); closeModal(); render(); toast('Bearbeitung geöffnet.'); break;
       case 'export': exportPlan(); break;
@@ -427,11 +467,11 @@
       case 'choose-file': $('#fileInput').click(); break;
       case 'confirm-import':
         if(!pendingImport)break;
-        state=D.fromImport(pendingImport.items); pendingImport=null; cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id;
+        state=D.fromImport(pendingImport.items); initAutomation(); pendingImport=null; cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id;
         persist(); closeModal(); navigate('overview'); toast('CSV-Daten wurden übernommen.'); break;
       case 'reset': simpleConfirm('reset','Demo zurücksetzen','Alle lokalen Änderungen und importierten Daten werden durch die ursprünglichen Beispieldaten ersetzt.','confirm-reset','Zurücksetzen'); break;
       case 'confirm-reset':
-        state=D.seeded(); cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id; persist(); closeModal(); navigate('overview'); toast('Demo zurückgesetzt.'); break;
+        state=D.seeded(); initAutomation(); cycle=0; query=''; orderFilter='all'; supplierFilter='all'; forecastId=state.items[0].id; persist(); closeModal(); navigate('overview'); toast('Demo zurückgesetzt.'); break;
       case 'start-tour': tour=0; navigate(tourSteps[0][0]); break;
       case 'tour-prev': if(tour>0){tour--;navigate(tourSteps[tour][0]);} break;
       case 'tour-next': if(tour===tourSteps.length-1){tour=-1;renderTour();toast('Vorführung beendet.');}else if(tour>=0){tour++;navigate(tourSteps[tour][0]);} break;
@@ -451,7 +491,7 @@
     if(e.target.id==='forecastProduct'){forecastId=e.target.value;render();}
     if(e.target.id==='fileInput'&&e.target.files[0])readFile(e.target.files[0]);
   });
-  document.addEventListener('submit',e=>{if(e.target.id==='itemForm'){e.preventDefault();saveItem(e.target);}});
+  document.addEventListener('submit',e=>{if(e.target.id==='itemForm'){e.preventDefault();saveItem(e.target);} if(e.target.id==='automationForm'){e.preventDefault();saveAutomation(e.target);}});
   backdrop.addEventListener('click',e=>{if(e.target===backdrop)closeModal();});
   $('#menuToggle').addEventListener('click',()=>{
     const open=$('#sidebar').classList.toggle('open'); $('#sidebarScrim').hidden=!open; $('#menuToggle').setAttribute('aria-expanded',String(open));
@@ -472,4 +512,6 @@
   $('#tourTrigger').innerHTML=icon('play','sm')+'<span>Vorführung</span>';
   $('#menuToggle').innerHTML=icon('menu');
   render();
+  setInterval(checkSchedule,30000);
+  checkSchedule();
 })();

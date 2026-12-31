@@ -26,6 +26,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { 
 .supplier-chip { display:inline-flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:#f7f9f4; text-align:left }
 .supplier-chip:hover { background:var(--soft); border-color:#b7cc82 }
 .supplier-chip span,.supplier-cell { color:var(--muted); font-size:12px }
+.run-entry { border-top:1px solid var(--line); padding:13px 0 }
+.run-entry summary { cursor:pointer; display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.run-entry summary span:last-child { color:var(--muted); font-size:12px }
+.run-entry p,.run-entry .button { margin-top:10px }
 .brand-divider { height:1px; background:var(--line); margin:23px 0 18px }
 .brand-name { display:flex; align-items:center; gap:11px }
 .brand-symbol { display:grid; place-items:center; width:39px; height:39px; border-radius:12px; background:var(--dark); color:var(--lime-bright); font-weight:800; font-size:23px; line-height:1 }

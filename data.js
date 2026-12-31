@@ -141,3 +141,4 @@ const DemoData = (() => {
   }
   return {suppliers,iso,date,add,weekday,nextTuesday,format,longDate,shortDate,dayName,dayShort,seeded,ensurePlans,forecast,row,rows,fromImport};
 })();
+if(typeof module!=='undefined'&&module.exports) module.exports=DemoData;
